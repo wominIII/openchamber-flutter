@@ -71,8 +71,8 @@
 flutter pub get
 flutter analyze --no-pub
 flutter test --no-pub
-./android/gradlew -p android :app:testReleaseUnitTest -Ptarget-platform=android-arm64
 flutter build apk --release --target-platform android-arm64 --no-pub
+./android/gradlew -p android :app:testReleaseUnitTest -Ptarget-platform=android-arm64
 ```
 
 产物位于 `build/app/outputs/flutter-apk/app-release.apk`。`android/gradle.properties` 关闭 Flutter 插件默认附加的 ABI 列表，`android/app/build.gradle.kts` 显式限制 `arm64-v8a`。构建后可用 Android Build Tools 校验。
