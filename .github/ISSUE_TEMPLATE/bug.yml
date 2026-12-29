@@ -1,0 +1,37 @@
+name: 问题反馈 · Bug report
+description: Report a reproducible Android client issue. 请勿附带凭据或真实对话。
+title: "[Bug] "
+body:
+  - type: markdown
+    attributes:
+      value: |
+        请删除截图或日志中的配对码、令牌、私有地址与对话。For security issues, use [private reporting](https://github.com/wominIII/openchamber-flutter/security/advisories/new).
+  - type: input
+    id: versions
+    attributes:
+      label: 客户端、Android 及主机版本 · App, Android and host versions
+      placeholder: 2.12.0+17 / Android 15 / OpenChamber 2.12.0
+    validations:
+      required: true
+  - type: dropdown
+    id: connection
+    attributes:
+      label: 连接方式 · Connection
+      options:
+        - 直连 · Direct LAN or HTTPS
+        - 私有中继 · Private Relay
+        - 混合配对 · Mixed
+        - 不适用或未知 · Other or unknown
+  - type: textarea
+    id: repro
+    attributes:
+      label: 复现步骤 · Steps to reproduce
+      description: 使用模拟数据 · Use sample data only.
+    validations:
+      required: true
+  - type: textarea
+    id: outcome
+    attributes:
+      label: 实际与预期效果 · Actual and expected behavior
+    validations:
+      required: true

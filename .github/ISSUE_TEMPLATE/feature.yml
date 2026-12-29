@@ -1,0 +1,17 @@
+name: 功能建议 · Feature request
+description: Describe a workflow you would like to improve on Android.
+title: "[Feature] "
+body:
+  - type: textarea
+    id: context
+    attributes:
+      label: 使用场景 · What are you trying to do?
+    validations:
+      required: true
+  - type: textarea
+    id: experience
+    attributes:
+      label: 期望交互 · What would you like to happen?
+      description: 请用示例数据说明 · Use sample data and redact private details.
+    validations:
+      required: true
