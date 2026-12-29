@@ -1,0 +1,42 @@
+name: openchamber_flutter
+description: Native Flutter client for OpenChamber on Android arm64.
+publish_to: 'none'
+version: 2.12.0+17
+
+environment:
+  sdk: ^3.11.4
+
+dependencies:
+  flutter:
+    sdk: flutter
+  flutter_localizations:
+    sdk: flutter
+  flutter_svg: ^2.2.3
+  pointycastle: ^4.0.0
+  flutter_secure_storage: ^10.0.0
+  mobile_scanner: ^7.2.0
+  flutter_markdown_plus: ^1.0.7
+  markdown: ^7.4.0
+  re_highlight: ^0.0.3
+  file_picker: ^10.3.10
+  image_picker: ^1.2.1
+  xterm: ^4.0.0
+  shared_preferences: ^2.5.4
+  url_launcher: ^6.3.2
+  # Use the plugin's Kotlin implementation so arm64 builds need no JNI/CMake step.
+  path_provider_android: 2.2.23
+
+dev_dependencies:
+  flutter_test:
+    sdk: flutter
+  flutter_lints: ^6.0.0
+  shared_preferences_platform_interface: ^2.4.2
+
+flutter:
+  uses-material-design: true
+  assets:
+    - assets/icons.json
+    - assets/provider-logos/
+    - assets/models/
+    - assets/LobeHub-LICENSE
+    - assets/OpenChamber-LICENSE

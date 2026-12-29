@@ -1,0 +1,19 @@
+<?xml version="1.0" encoding="utf-8"?>
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+    android:width="288dp" android:height="288dp" android:viewportWidth="240" android:viewportHeight="240">
+    <group android:translateX="120" android:translateY="120">
+        <path android:fillColor="@color/oc_ink" android:fillAlpha="0.11" android:pathData="M-41.568,-24 L-41.568,24 L0,0 Z M41.568,-24 L0,0 L41.568,24 Z" />
+        <path android:fillColor="@color/oc_ink" android:fillAlpha="0.08" android:pathData="M0,-48 L41.568,-24 L0,0 L-41.568,-24 Z" />
+        <path android:strokeColor="@color/oc_ink" android:strokeWidth="2.2" android:strokeLineCap="round" android:strokeLineJoin="round"
+            android:pathData="M0,-48 L-41.568,-24 L0,0 L41.568,-24 Z M-41.568,-24 L-41.568,24 L0,48 L41.568,24 L41.568,-24 M0,0 L0,48" />
+        <!-- Each telescoping section has the same, initially closed, centre cutout. -->
+        <path android:name="outer" android:fillColor="@color/oc_ink" android:fillAlpha="0.55"
+            android:pathData="M0,-43.2 L33.254,-24 L0,-4.8 L-33.254,-24 Z M0,-24 L0,-24 L0,-24 L0,-24 Z" />
+        <path android:name="middle" android:fillColor="@color/oc_ink" android:fillAlpha="0.15"
+            android:pathData="M0,-37.92 L24.109,-24 L0,-10.08 L-24.109,-24 Z M0,-24 L0,-24 L0,-24 L0,-24 Z" />
+        <path android:name="inner" android:fillColor="@color/oc_ink" android:fillAlpha="0.38"
+            android:pathData="M0,-32.64 L14.964,-24 L0,-15.36 L-14.964,-24 Z M0,-24 L0,-24 L0,-24 L0,-24 Z" />
+        <path android:name="joints" android:strokeColor="@color/oc_background" android:strokeAlpha="0" android:strokeWidth="1"
+            android:pathData="M16.627,-33.6 L0,-24 M16.627,-14.4 L0,-24 M-16.627,-14.4 L0,-24 M-16.627,-33.6 L0,-24" />
+    </group>
+</vector>

@@ -1,0 +1,10 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <style name="LaunchTheme" parent="@android:style/Theme.Material.NoActionBar">
+        <item name="android:windowBackground">@color/oc_background</item>
+        <item name="android:windowSplashScreenBackground">@color/oc_background</item>
+        <item name="android:windowSplashScreenAnimatedIcon">@drawable/oc_launch_intro</item>
+        <item name="android:windowSplashScreenAnimationDuration">360</item>
+        <item name="android:windowSplashScreenBehavior">icon_preferred</item>
+    </style>
+</resources>
