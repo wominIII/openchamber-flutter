@@ -11,6 +11,7 @@ import io.flutter.plugin.common.MethodChannel
 class MainActivity : FlutterActivity() {
     private var launch: LaunchView? = null
     private var channel: MethodChannel? = null
+    private var capsule: TaskCapsule? = null
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
@@ -29,6 +30,9 @@ class MainActivity : FlutterActivity() {
 
     override fun configureFlutterEngine(flutterEngine: FlutterEngine) {
         super.configureFlutterEngine(flutterEngine)
+        if (Build.VERSION.SDK_INT >= 36) {
+            capsule = TaskCapsule(this, flutterEngine.dartExecutor.binaryMessenger)
+        }
         channel = MethodChannel(flutterEngine.dartExecutor.binaryMessenger, "dev.openchamber/launch").apply {
             setMethodCallHandler { call, result ->
                 val stage = call.argument<String>("stage")
@@ -49,6 +53,19 @@ class MainActivity : FlutterActivity() {
         }
     }
 
+    override fun onResume() {
+        super.onResume()
+        if (Build.VERSION.SDK_INT >= 36) capsule?.refresh()
+    }
+
+    override fun onRequestPermissionsResult(requestCode: Int, permissions: Array<out String>, grantResults: IntArray) {
+        if (Build.VERSION.SDK_INT >= 36 && requestCode == TaskCapsule.REQUEST) {
+            capsule?.permissionReturned()
+        } else {
+            super.onRequestPermissionsResult(requestCode, permissions, grantResults)
+        }
+    }
+
     private fun showLaunch(): LaunchView {
         launch?.let { return it }
         val view = LaunchView(this) { finished ->
@@ -63,6 +80,8 @@ class MainActivity : FlutterActivity() {
     }
 
     override fun cleanUpFlutterEngine(flutterEngine: FlutterEngine) {
+        if (Build.VERSION.SDK_INT >= 36) capsule?.close()
+        capsule = null
         channel?.setMethodCallHandler(null)
         channel = null
         launch = null

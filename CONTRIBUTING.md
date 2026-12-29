@@ -15,11 +15,12 @@ Issues and pull requests in Chinese or English are welcome. For a bug in this cl
 | Sessions and chat | [State](lib/chat_state.dart) · [Session list](lib/sessions.dart) · [Composer and messages](lib/conversation/) |
 | Workspace | [Panels](lib/workspace/) · [Code viewer](lib/code_view.dart) · [Highlighting](lib/code_syntax.dart) |
 | Launch and motion | [Flutter state bridge](lib/startup.dart) · [Kotlin rendering](android/app/src/main/kotlin/dev/openchamber/openchamber_flutter/) · [Interaction motion](lib/motion.dart) |
-| Verification | [Flutter tests](test/) · [Native tests](android/app/src/test/kotlin/dev/openchamber/openchamber_flutter/LaunchTest.kt) · [CI](.github/workflows/android.yml) |
+| Live Updates | [Task stages and settings](lib/task_capsule.dart) · [Android notification bridge](android/app/src/main/kotlin/dev/openchamber/openchamber_flutter/TaskCapsule.kt) |
+| Verification | [Flutter tests](test/) · [Native tests](android/app/src/test/kotlin/dev/openchamber/openchamber_flutter/) · [CI](.github/workflows/android.yml) |
 
 ## 本地验证 · Local checks
 
-Use the [Android build environment](README.en.md#build-from-source) and run from the repository root. On Windows, use `android\gradlew.bat` in place of `./android/gradlew`.
+Use the [Android build environment](README.en.md#build-from-source) and run from the repository root. For the final Gradle command, set `JAVA_HOME` to JDK 21 so Robolectric can run the Android 16+ notification tests. On Windows, use `android\gradlew.bat` in place of `./android/gradlew`.
 
 ```sh
 flutter pub get

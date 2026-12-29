@@ -472,7 +472,7 @@ Future<bool> _submit(
     );
     if (!current()) return false;
   }
-  await chat.api.post(
+  await chat.submitCustomPrompt(
     '$session/${command ? 'command' : 'prompt'}',
     query: scope,
     body: {

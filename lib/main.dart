@@ -11,6 +11,7 @@ import 'design.dart';
 import 'home.dart';
 import 'relay/transport.dart';
 import 'startup.dart';
+import 'task_capsule.dart';
 
 void main() {
   WidgetsFlutterBinding.ensureInitialized();
@@ -121,6 +122,15 @@ class _ConnectionGateState extends State<ConnectionGate> {
   String? previousSession;
   bool storageAvailable = true;
   late final AppLifecycleListener lifecycle;
+  final capsule = TaskCapsule();
+
+  @override
+  void didChangeDependencies() {
+    super.didChangeDependencies();
+    capsule.chinese = Localizations.localeOf(context).languageCode == 'zh';
+    capsule.sync(chat);
+  }
+
   @override
   void initState() {
     super.initState();
@@ -162,7 +172,8 @@ class _ConnectionGateState extends State<ConnectionGate> {
   void _disposeChat() {
     final retired = chat;
     if (retired == null) return;
-    retired.removeListener(_remember);
+    retired.removeListener(_chatChanged);
+    capsule.sync(null);
     chat = null;
     active = null;
     previousSession = null;
@@ -179,7 +190,9 @@ class _ConnectionGateState extends State<ConnectionGate> {
   }
 
   String get _sessionKey => 'lastSession.${active!.serverId ?? active!.url}';
-  void _remember() {
+  void _chatChanged() {
+    // The Flutter view may be paused in the background, so don't wait for a frame.
+    capsule.sync(chat);
     final current = chat?.sessionId;
     if (active == null || previousSession == current) return;
     previousSession = current;
@@ -356,7 +369,7 @@ class _ConnectionGateState extends State<ConnectionGate> {
           (m) => !m.sameMachine(result) && m.url != previous?.url,
         ),
       ];
-      state.addListener(_remember);
+      state.addListener(_chatChanged);
       step = LaunchStep.restoring;
     });
     unawaited(_persist());

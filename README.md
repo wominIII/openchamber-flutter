@@ -8,11 +8,11 @@
   <strong>电脑上跑智能体，手机上接着聊、批复请求、审查代码。</strong>
 </p>
 <p align="center">
-  <a href="https://github.com/wominIII/openchamber-flutter/releases/download/v2.12.0-flutter.17/OpenChamber-2.12.0-flutter-arm64-v8a.apk"><strong>下载 Android APK</strong></a>　·　<a href="https://github.com/wominIII/openchamber-flutter/releases/tag/v2.12.0-flutter.17">版本说明与校验值</a>　·　<a href="docs/guide.zh-CN.md">使用与开发指南</a>　·　<a href="CONTRIBUTING.md">参与开发</a>
+  <a href="https://github.com/wominIII/openchamber-flutter/releases/download/v2.12.0-flutter.19/OpenChamber-2.12.0-flutter-arm64-v8a.apk"><strong>下载 Android APK</strong></a>　·　<a href="https://github.com/wominIII/openchamber-flutter/releases/tag/v2.12.0-flutter.19">版本说明与校验值</a>　·　<a href="docs/guide.zh-CN.md">使用与开发指南</a>　·　<a href="CONTRIBUTING.md">参与开发</a>
 </p>
 <p align="center">
   <a href="https://github.com/wominIII/openchamber-flutter/actions/workflows/android.yml"><img alt="Android CI" src="https://github.com/wominIII/openchamber-flutter/actions/workflows/android.yml/badge.svg?branch=main"></a>
-  <a href="https://github.com/wominIII/openchamber-flutter/releases/tag/v2.12.0-flutter.17"><img alt="Android 7.0+ · arm64-v8a" src="https://img.shields.io/badge/Android_7.0%2B-arm64--v8a-57895a?labelColor=282423"></a>
+  <a href="https://github.com/wominIII/openchamber-flutter/releases/tag/v2.12.0-flutter.19"><img alt="Android 7.0+ · arm64-v8a" src="https://img.shields.io/badge/Android_7.0%2B-arm64--v8a-57895a?labelColor=282423"></a>
   <a href="pubspec.yaml"><img alt="Flutter 3.41.6" src="https://img.shields.io/badge/Flutter-3.41.6-3276a6?labelColor=282423"></a>
   <a href="LICENSE"><img alt="MIT License" src="https://img.shields.io/badge/License-MIT-c4723f?labelColor=282423"></a>
 </p>
@@ -24,20 +24,33 @@
 ## 第一次连接
 
 1. **在电脑上打开 OpenChamber**，进入「设置 → 机器 → 连接设备 → 手机（二维码）」。同一局域网选择「仅家庭网络」，需要跨网络时选择「任何地方」并按提示开启私有中继。
-2. **在 Android 手机上安装 [ARM64 预览版](https://github.com/wominIII/openchamber-flutter/releases/tag/v2.12.0-flutter.17)**，选择「扫描二维码」。也可以通过手机能访问的服务器地址连接。手机上的 `localhost` 指向手机自身。
+2. **在 Android 手机上安装 [ARM64 预览版](https://github.com/wominIII/openchamber-flutter/releases/tag/v2.12.0-flutter.19)**，选择「扫描二维码」。也可以通过手机能访问的服务器地址连接。手机上的 `localhost` 指向手机自身。
 3. **选一个已有会话**，即可查看电脑上的进度。下次启动会尝试重连最近的机器并恢复会话。
 
 > [!NOTE]
-> 当前开发预览为 `2.12.0+17`，要求 Android 7.0 及以上和 `arm64-v8a`。安装包使用独立包名 `dev.openchamber.openchamber_flutter`，可与官方版共存。Release 构建使用本项目开发者的本地调试证书签名。下载后可核对 [SHA-256](https://github.com/wominIII/openchamber-flutter/releases/download/v2.12.0-flutter.17/SHA256SUMS.txt)。
+> 当前开发预览为 `2.12.0+19`，要求 Android 7.0 及以上和 `arm64-v8a`。安装包使用独立包名 `dev.openchamber.openchamber_flutter`，可与官方版共存。Release 构建使用本项目开发者的本地调试证书签名，可覆盖安装本仓库的第 17 版。下载后可核对 [SHA-256](https://github.com/wominIII/openchamber-flutter/releases/download/v2.12.0-flutter.19/SHA256SUMS.txt)。
 
 ## 在手机上工作
 
 | 位置 | 可以做什么 |
 | --- | --- |
-| 左侧会话 | 按项目查找、折叠、置顶、重命名和归档会话，在多台机器之间切换。 |
+| 左侧会话 | 文件夹沿用电脑端项目色，未设颜色时按路径自动配色。支持搜索、折叠、置顶、重命名、归档和切换机器。 |
+| 任务胶囊 | Android 16 及以上可在「设置 → 通知」开启[任务胶囊 · 流体云](docs/guide.zh-CN.md#任务胶囊与-oppo-流体云)。只显示本机发起的任务阶段，聊天内容保持私密。 |
 | 聊天与输入栏 | 切换模型、智能体和思考档位，发送附件，审批请求。回复生成时可以继续输入，轻点小钟查看或撤回待发消息。 |
 | 右侧工作区 | 查看 Git 差异、浏览文件、使用终端、查阅共享页面和项目笔记。长代码支持换行、复制和全屏阅读。 |
 | 手势与显示 | 支持中英文、深浅色和减少动效。支持预测性返回的设备可滑到一半预览下层页面。平板可同时显示会话和工作区。 |
+
+<details>
+<summary><strong>第 19 版</strong> · 项目配色与任务胶囊设置</summary>
+
+<p align="center">
+  <img src="docs/media/folders.png" width="64%" alt="深浅色主题下，会话侧栏用不同颜色区分项目">
+  <img src="docs/media/capsule.png" width="32%" alt="通知设置中的任务胶囊开关和测试按钮">
+</p>
+
+截图使用示例项目。任务胶囊默认关闭，开启后可点「测试 8 秒」。系统决定顶部胶囊或普通通知的展示方式，无需悬浮窗权限。
+
+</details>
 
 <details>
 <summary><strong>看动图</strong> · 原生连接动画、模型切换与手势返回</summary>

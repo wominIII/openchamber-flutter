@@ -5,6 +5,7 @@ import 'dart:io';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:openchamber_flutter/api.dart';
 import 'package:openchamber_flutter/chat_state.dart';
+import 'package:openchamber_flutter/task_capsule.dart';
 
 typedef Json = Map<String, dynamic>;
 typedef Request = ({
@@ -247,6 +248,7 @@ List<String> messageIds(ChatState state) => [
 ];
 
 void main() {
+  TestWidgetsFlutterBinding.ensureInitialized();
   late FakeApi api;
   late ChatState chat;
   Future<void> start({bool legacy = false}) async {
@@ -259,6 +261,164 @@ void main() {
     chat.dispose();
     await api.stream.close();
   });
+
+  List<String?> watchCapsule() {
+    final capsule = TaskCapsule()..chinese = true;
+    final calls = <String?>[];
+    final messenger =
+        TestDefaultBinaryMessengerBinding.instance.defaultBinaryMessenger;
+    const channel = TaskCapsule.channel;
+    messenger.setMockMethodCallHandler(channel, (call) async {
+      expect(call.method, 'update');
+      final map = call.arguments as Map;
+      expect(map.keys, unorderedEquals(['stage', 'zh']));
+      expect(map['zh'], isTrue);
+      calls.add(map['stage'] as String?);
+      return null;
+    });
+    addTearDown(() => messenger.setMockMethodCallHandler(channel, null));
+    chat.addListener(() => capsule.sync(chat));
+    return calls;
+  }
+
+  test(
+    'capsule follows local activity without leaking prompt, tool or answer text',
+    () async {
+      await start();
+      final calls = watchCapsule();
+      await chat.selectSession('ses_1', '/work');
+      const session = {'sessionID': 'ses_1'};
+      const step = {...session, 'assistantMessageID': 'msg_live'};
+      await api.emit('session.execution.started', session);
+      await api.emit('session.execution.succeeded', session);
+      expect(calls, isEmpty);
+      await chat.send('private prompt');
+      await api.emit('session.step.started', {
+        ...step,
+        'started': DateTime.now().millisecondsSinceEpoch + 1,
+      });
+      await api.emit('session.reasoning.delta', {
+        ...step,
+        'delta': 'private reasoning',
+      });
+      await api.emit('session.tool.called', {
+        ...step,
+        'id': 'tool1',
+        'input': {'path': '/private'},
+      });
+      await api.emit('permission.asked', {
+        ...session,
+        'id': 'perm1',
+        'action': 'read',
+        'resources': ['secret'],
+      });
+      await chat.replyPermission('perm1', 'once');
+      await api.emit('form.created', {
+        'form': {
+          ...session,
+          'id': 'ask1',
+          'title': 'Personal',
+          'fields': [
+            {'key': 'ok', 'type': 'boolean'},
+          ],
+        },
+      });
+      await chat.replyQuestion('ask1', [
+        ['是'],
+      ]);
+      expect(chat.questions, isEmpty);
+      for (var i = 0; i < 20; i++) {
+        await api.emit('session.text.delta', {
+          ...step,
+          'delta': 'private answer $i',
+        });
+      }
+      await api.emit('upstream-unavailable', {});
+      await api.emit('ready', {});
+      await api.emit('session.execution.succeeded', session);
+      expect(calls, [
+        'working',
+        'thinking',
+        'tools',
+        'permission',
+        'tools',
+        'question',
+        'tools',
+        'writing',
+        'reconnecting',
+        'writing',
+        null,
+      ]);
+      expect(chat.locallyStarted, isFalse);
+    },
+  );
+
+  test(
+    'capsule starts during session creation and a late response cannot resurrect it',
+    () async {
+      await start();
+      final calls = watchCapsule();
+      final create = Completer<Object>();
+      api.mockResponse = (request) =>
+          request.method == 'POST' && request.path == '/api/session'
+          ? create.future
+          : null;
+      final pending = chat.send('start then background');
+      expect(calls, ['working']);
+      await chat.stop();
+      expect(chat.locallyStarted, isFalse);
+      create.complete({'data': FakeApi.session});
+      await pending;
+      expect(calls, ['working', null]);
+      expect(chat.sessionId, isNull);
+      expect(api.writes.length, 1);
+    },
+  );
+
+  test(
+    'capsule closes on stop, failed send or navigation and excludes queued work',
+    () async {
+      await start();
+      final calls = watchCapsule();
+      await chat.selectSession('ses_1', '/work');
+      const session = {'sessionID': 'ses_1'};
+      const route = '/api/session/ses_1/command';
+      await chat.submitCustomPrompt(
+        route,
+        query: {},
+        body: {'delivery': 'queue'},
+      );
+      await api.emit('session.execution.started', session);
+      await api.emit('session.execution.succeeded', session);
+      expect(calls, isEmpty);
+      await chat.submitCustomPrompt(route, query: {}, body: {'name': 'fix'});
+      expect(chat.busy, isFalse);
+      expect(calls, isEmpty);
+      await api.emit('session.execution.started', session);
+      await chat.stop();
+      expect(calls, ['working', null]);
+      await chat.send('second task');
+      chat.newChat();
+      expect(calls, ['working', null, 'working', null]);
+      await chat.selectSession('ses_1', '/work');
+      api.mockResponse = (request) {
+        if (request.path.endsWith('/prompt') || request.path == route) {
+          throw const HttpException('disconnected');
+        }
+        return null;
+      };
+      await expectLater(
+        chat.submitCustomPrompt(route, query: {}, body: {'name': 'fix'}),
+        throwsA(isA<HttpException>()),
+      );
+      expect(chat.locallyStarted, isFalse);
+      await api.emit('session.execution.started', session);
+      await api.emit('session.execution.succeeded', session);
+      await chat.send('third task');
+      expect(calls, ['working', null, 'working', null, 'working', null]);
+      expect(chat.locallyStarted, isFalse);
+    },
+  );
 
   test(
     'v2 projects and transcript, scoped cursor and model normalization',

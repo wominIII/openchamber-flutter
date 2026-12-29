@@ -49,6 +49,7 @@ class ChatState extends ChangeNotifier {
   bool _sending = false;
   int _sendSerial = 0;
   DateTime? _sentAt;
+  Object? _previousMessageId;
   String? _olderCursor;
   String? _sessionCursor;
   List<Json> _nodes = [];
@@ -66,6 +67,7 @@ class ChatState extends ChangeNotifier {
   OcSocket? _socket;
   String? _lastEvent;
   bool _everConnected = false;
+  bool _reconnecting = false;
   bool _sseOnly = false;
   final _seen = <String>{};
   final _random = Random.secure();
@@ -74,6 +76,15 @@ class ChatState extends ChangeNotifier {
   bool get hasOlderMessages => _olderCursor != null;
   bool get hasMoreSessions => _sessionCursor != null;
   bool get sending => _sending;
+  bool get locallyStarted => _sentAt != null;
+  bool get reconnecting => _reconnecting;
+  Json? get localTaskMessage {
+    if (!locallyStarted) return null;
+    final latest = messages.lastOrNull;
+    final info = latest?['info'];
+    return info is Map && info['id'] != _previousMessageId ? latest : null;
+  }
+
   List<Json> get nodes => List.unmodifiable(_nodes);
 
   String _route(String id, [String suffix = '']) =>
@@ -115,7 +126,13 @@ class ChatState extends ChangeNotifier {
   Future<void> _initialize() async {
     unawaited(_connect());
     _poll ??= Timer.periodic(const Duration(seconds: 8), (_) {
-      if (busy || _wire == null) _scheduleRepair();
+      if (busy || _wire == null) {
+        _scheduleRepair();
+      } else if (locallyStarted && sessionId != null) {
+        // A command may return without starting a run or emitting an idle event.
+        // Verify ownership before a later desktop run can inherit its capsule.
+        unawaited(_readBusy(sessionId!, directory, _selection));
+      }
     });
     await refresh();
   }
@@ -746,6 +763,13 @@ class ChatState extends ChangeNotifier {
     return 'msg_$time${List.generate(14, (_) => alphabet[_random.nextInt(alphabet.length)]).join()}';
   }
 
+  DateTime _markLocalPrompt() {
+    // A command can start before its first message appears on the stream.
+    _statusRevision++;
+    _previousMessageId = jsonMap(messages.lastOrNull?['info'])['id'];
+    return _sentAt = DateTime.now();
+  }
+
   Future<void> send(String text, {List<Json> files = const []}) async {
     if (_closed ||
         _sending ||
@@ -784,6 +808,8 @@ class ChatState extends ChangeNotifier {
         !_closed && selection == _selection && serial == _sendSerial;
     _sending = true;
     error = null;
+    // Start foreground sync before a potentially slow session or model change.
+    _markLocalPrompt();
     busy = true;
     _notify();
     try {
@@ -925,6 +951,31 @@ class ChatState extends ChangeNotifier {
     }
   }
 
+  /// Commands and goals use the same local task lifetime as a regular prompt.
+  /// A queued message must not reopen a dismissed activity or extend a run.
+  Future<void> submitCustomPrompt(
+    String route, {
+    required Map<String, String> query,
+    required Json body,
+  }) async {
+    if (body['delivery'] == 'queue') {
+      await api.post(route, query: query, body: body);
+      return;
+    }
+    // Some commands finish without starting a run. Only the server can mark
+    // these busy, but remember the origin before the first event can arrive.
+    final started = _markLocalPrompt();
+    try {
+      await api.post(route, query: query, body: body);
+    } catch (_) {
+      if (identical(_sentAt, started)) {
+        _sentAt = null;
+        _notify();
+      }
+      rethrow;
+    }
+  }
+
   Future<void> stop() async {
     if (_closed) return;
     final id = sessionId;
@@ -933,6 +984,7 @@ class ChatState extends ChangeNotifier {
     _sending = false;
     error = null;
     if (id == null) {
+      _sentAt = null;
       busy = false;
       _notify();
       return;
@@ -1248,6 +1300,7 @@ class ChatState extends ChangeNotifier {
 
   void _streamDown({required bool websocket}) {
     if (_closed) return;
+    _connectionLost(true);
     unawaited(_wire?.cancel());
     _wire = null;
     unawaited(_socket?.close());
@@ -1303,6 +1356,12 @@ class ChatState extends ChangeNotifier {
     });
   }
 
+  void _connectionLost(bool lost) {
+    if (_reconnecting == lost) return;
+    _reconnecting = lost;
+    if (locallyStarted) _notify();
+  }
+
   void _event(String text) {
     if (_closed) return;
     Json frame;
@@ -1311,6 +1370,7 @@ class ChatState extends ChangeNotifier {
     } on FormatException {
       return;
     }
+    _connectionLost(frame['type'] == 'upstream-unavailable');
     if (frame['type'] == 'ready') {
       final cursor = str(frame['cursor']);
       if (cursor.isNotEmpty) _lastEvent = cursor;

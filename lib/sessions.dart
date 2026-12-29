@@ -13,20 +13,73 @@ typedef _Session = Map<String, dynamic>;
 // Drawer routes are short-lived. Retain folds for this connection only.
 final _sessionFolds = Expando<Set<String>>();
 
+// OpenChamber stores #RRGGBB today and theme tokens in older project records.
+Color _folderColor(
+  OcColors palette,
+  String path,
+  Map<String, dynamic>? project,
+) {
+  final dark = palette == OcColors.dark;
+  final icon = project?['icon'];
+  final raw = project?['color'] ?? (icon is Map ? icon['color'] : null);
+  final name = raw is String ? raw.trim().toLowerCase() : '';
+  final rgb = name.length == 7 && name.startsWith('#')
+      ? int.tryParse('ff${name.substring(1)}', radix: 16)
+      : null;
+  var ink = rgb != null
+      ? Color(rgb)
+      : switch (name) {
+          'primary' => palette.primary,
+          'success' => palette.success,
+          'error' => palette.error,
+          'keyword' => Color(dark ? 0xff34983a : 0xff15764e),
+          'string' => Color(dark ? 0xffd58373 : 0xffc25f4b),
+          'number' || 'constant' => Color(dark ? 0xff279e93 : 0xff177b8f),
+          'type' => Color(dark ? 0xff479cb1 : 0xff0e8294),
+          'comment' => Color(dark ? 0xff7d917d : 0xff6c826c),
+          _ => null,
+        };
+  if (ink == null) {
+    if (path.isEmpty) return palette.muted;
+    // Unregistered directories have no project record. Use their full path,
+    // independent of the current list, sort order, search and app process.
+    var hash = 0;
+    for (final unit in path.codeUnits) {
+      hash = (31 * hash + unit) & 0x7fffffff;
+    }
+    // A golden-angle step separates paths ending in consecutive digits.
+    final hue = (hash * 137.508) % 360;
+    ink = HSLColor.fromAHSL(1, hue, .64, dark ? .65 : .43).toColor();
+  }
+  // Preserve the configured color unless it disappears against this theme.
+  final background = palette.bg.computeLuminance() + .05;
+  final limit = dark ? background * 3 : background / 3;
+  var visible = ink;
+  for (var step = 1; step <= 10; step++) {
+    final light = visible.computeLuminance() + .05;
+    if (dark ? light >= limit : light <= limit) break;
+    visible = Color.lerp(ink, palette.fg, step / 10)!;
+  }
+  return visible;
+}
+
 class _FolderIcon extends StatelessWidget {
-  const _FolderIcon({required this.open});
+  const _FolderIcon({required this.open, required this.path, this.project});
   final bool open;
+  final String path;
+  final Map<String, dynamic>? project;
 
   @override
   Widget build(BuildContext context) {
     final p = oc(context);
+    final ink = _folderColor(p, path, project);
     return TweenAnimationBuilder<double>(
       tween: Tween(end: open ? 1 : 0),
       duration: motionTime(context, open ? 315 : 255),
       curve: Curves.easeInOutCubic,
       builder: (_, t, _) => CustomPaint(
         size: const Size.square(18),
-        painter: _FolderPainter(t, p),
+        painter: _FolderPainter(t, p.bg, ink),
       ),
     );
   }
@@ -34,13 +87,12 @@ class _FolderIcon extends StatelessWidget {
 
 // The tab stays fixed while the front opens and the sheet slides into view.
 class _FolderPainter extends CustomPainter {
-  const _FolderPainter(this.t, this.palette);
+  const _FolderPainter(this.t, this.background, this.ink);
   final double t;
-  final OcColors palette;
+  final Color background, ink;
 
   @override
   void paint(Canvas canvas, Size size) {
-    final ink = Color.lerp(palette.muted, palette.primary, t)!;
     final outline = Paint()
       ..color = ink
       ..style = PaintingStyle.stroke
@@ -58,7 +110,10 @@ class _FolderPainter extends CustomPainter {
       ..lineTo(14.4, 15)
       ..lineTo(2.6, 15)
       ..quadraticBezierTo(1.5, 15, 1.5, 14);
-    canvas.drawPath(back, Paint()..color = ink.withValues(alpha: .12 * t));
+    canvas.drawPath(
+      back,
+      Paint()..color = ink.withValues(alpha: .12 + .08 * t),
+    );
     canvas.drawPath(back, outline);
     if (t > 0) {
       canvas.drawRRect(
@@ -80,14 +135,14 @@ class _FolderPainter extends CustomPainter {
       ..quadraticBezierTo(1.6, 15, 1.55, 14.3);
     canvas.drawPath(
       front,
-      Paint()..color = Color.lerp(palette.bg, ink, .18 * t)!,
+      Paint()..color = Color.lerp(background, ink, .22 + .17 * t)!,
     );
     canvas.drawPath(front, outline);
   }
 
   @override
   bool shouldRepaint(_FolderPainter old) =>
-      t != old.t || palette != old.palette;
+      t != old.t || ink != old.ink || background != old.background;
 }
 
 class SessionsPage extends StatefulWidget {
@@ -335,12 +390,13 @@ class _SessionsPageState extends State<SessionsPage> {
     final p = oc(context);
     final query = _search.text.toLowerCase().trim();
     final groups = <String, List<_Session>>{};
-    final labels = {
-      for (final project in chat.projects)
-        project['path'] as String: project['label'] as String,
+    final projects = {
+      for (final project in chat.projects) project['path'] as String: project,
     };
+    String label(String key) =>
+        projects[key]?['label'] as String? ?? directoryName(key);
     if (_grouped && query.isEmpty && !_archive) {
-      for (final key in labels.keys) {
+      for (final key in projects.keys) {
         groups[key] = [];
       }
     }
@@ -348,7 +404,7 @@ class _SessionsPageState extends State<SessionsPage> {
       if (s['parentID'] != null && query.isEmpty) return false;
       if ((s['time']?['archived'] != null) != _archive) return false;
       return query.isEmpty ||
-          '${s['title']} ${s['directory']} ${labels[s['directory']] ?? ''}'
+          '${s['title']} ${s['directory']} ${projects[s['directory']]?['label'] ?? ''}'
               .toLowerCase()
               .contains(query);
     }).toList();
@@ -359,9 +415,7 @@ class _SessionsPageState extends State<SessionsPage> {
     final keys = groups.keys.toList();
     if (_alphabetical) {
       keys.sort(
-        (a, b) => (labels[a] ?? directoryName(a)).toLowerCase().compareTo(
-          (labels[b] ?? directoryName(b)).toLowerCase(),
-        ),
+        (a, b) => label(a).toLowerCase().compareTo(label(b).toLowerCase()),
       );
     }
     final result = <Widget>[];
@@ -423,14 +477,17 @@ class _SessionsPageState extends State<SessionsPage> {
                   padding: const EdgeInsets.fromLTRB(8, 2, 6, 2),
                   child: Row(
                     children: [
-                      _FolderIcon(open: !closed),
+                      _FolderIcon(
+                        open: !closed,
+                        path: key,
+                        project: projects[key],
+                      ),
                       const SizedBox(width: 6),
                       Expanded(
                         child: Text(
-                          labels[key] ??
-                              (key.isEmpty
-                                  ? tr(context, '会话', 'Sessions')
-                                  : directoryName(key)),
+                          key.isEmpty
+                              ? tr(context, '会话', 'Sessions')
+                              : label(key),
                           overflow: TextOverflow.ellipsis,
                           maxLines: 1,
                           style: const TextStyle(

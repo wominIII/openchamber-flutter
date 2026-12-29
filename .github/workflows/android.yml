@@ -40,8 +40,8 @@ jobs:
       - run: flutter test --no-pub --reporter expanded
       - name: Build ARM64 APK
         run: flutter build apk --no-pub --release --target-platform android-arm64
-      - name: Run native launch tests
-        run: ./android/gradlew -p android :app:testReleaseUnitTest -Ptarget-platform=android-arm64
+      - name: Run native launch and Live Updates tests
+        run: JAVA_HOME="$JAVA_HOME_21_X64" ./android/gradlew -p android :app:testReleaseUnitTest -Ptarget-platform=android-arm64
       - name: Verify architecture, alignment and signature
         shell: bash
         run: |

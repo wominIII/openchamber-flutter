@@ -3,6 +3,7 @@ import 'back_navigation.dart';
 import 'chat_state.dart';
 import 'connection.dart';
 import 'design.dart';
+import 'task_capsule.dart';
 
 typedef _Page = (String, String, String, String);
 typedef _Setting = (String, String, String);
@@ -246,7 +247,7 @@ class _SettingsPageState extends State<SettingsPage> {
         (page) =>
             !(page.$1 == 'routing' &&
                 config['routingFeatureAvailable'] == false) &&
-            '${page.$3} ${page.$4} $zh $en ${_settings[page.$1] ?? ''}'
+            '${page.$3} ${page.$4} $zh $en ${_settings[page.$1] ?? ''} ${page.$1 == 'notifications' ? '任务胶囊 流体云 实时活动 Live Updates capsule OPPO' : ''}'
                 .toLowerCase()
                 .contains(term),
       );
@@ -583,6 +584,7 @@ class _SettingsPageState extends State<SettingsPage> {
     }
     final switches = _settings[key] ?? [];
     return [
+      if (key == 'notifications') const TaskCapsuleSettings(),
       if (key == 'general')
         _row(
           widget.machine.label,
@@ -608,11 +610,17 @@ class _SettingsPageState extends State<SettingsPage> {
             ),
         if (!switches.any((s) => config[s.$1] is bool))
           _empty(
-            tr(
-              context,
-              '此设置页面在当前运行环境中不可用。',
-              'This settings page is unavailable in this environment.',
-            ),
+            key == 'notifications'
+                ? tr(
+                    context,
+                    '服务器未提供通知选项。',
+                    'The server has no notification options.',
+                  )
+                : tr(
+                    context,
+                    '此设置页面在当前运行环境中不可用。',
+                    'This settings page is unavailable in this environment.',
+                  ),
           ),
       ],
     ];

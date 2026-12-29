@@ -10,6 +10,7 @@ import 'package:openchamber_flutter/main.dart';
 import 'package:openchamber_flutter/sessions.dart';
 import 'package:openchamber_flutter/settings.dart';
 import 'package:openchamber_flutter/startup.dart';
+import 'package:openchamber_flutter/task_capsule.dart';
 import 'package:openchamber_flutter/workspace.dart';
 import 'package:shared_preferences_platform_interface/in_memory_shared_preferences_async.dart';
 import 'package:shared_preferences_platform_interface/shared_preferences_async_platform_interface.dart';
@@ -28,13 +29,38 @@ class _LocalApi extends OcApi {
   Future<dynamic> get(String path, {Map<String, String>? query}) async =>
       switch (path) {
         '/api/git/status' => {'files': [], 'current': 'main'},
-        '/api/config/settings' => {'workStatusPanelEnabled': true},
+        '/api/config/settings' => {
+          'workStatusPanelEnabled': true,
+          'nativeNotificationsEnabled': false,
+          'notifyOnCompletion': true,
+          'notifyOnQuestion': true,
+          'notifyOnError': true,
+        },
         _ => [],
       };
 }
 
 Finder _button(String name) =>
     find.byWidgetPredicate((w) => w is OcButton && w.icon == name);
+
+Color _folderInk(WidgetTester tester, String path) {
+  final paint = tester.widget<CustomPaint>(
+    find.descendant(
+      of: find.byKey(ValueKey('folder:$path')),
+      matching: find.byWidgetPredicate(
+        (w) => w is CustomPaint && w.size == const Size.square(18),
+      ),
+    ),
+  );
+  final canvas = TestRecordingCanvas();
+  paint.painter!.paint(canvas, paint.size);
+  final strokes = canvas.invocations
+      .map((call) => call.invocation.positionalArguments.lastOrNull)
+      .whereType<Paint>()
+      .where((paint) => paint.style == PaintingStyle.stroke);
+  // Paint stores the channels as floats. Compare the rendered 8-bit colors.
+  return Color(strokes.map((stroke) => stroke.color.toARGB32()).toSet().single);
+}
 
 void main() {
   TestWidgetsFlutterBinding.ensureInitialized();
@@ -233,6 +259,96 @@ void main() {
     },
   );
 
+  for (final brightness in Brightness.values) {
+    testWidgets(
+      'project folder colors survive folding and search in $brightness',
+      (tester) async {
+        sizeScreen(tester, const Size(360, 784));
+        final dark = brightness == Brightness.dark;
+        final theme = dark ? OcColors.dark : OcColors.light;
+        chat.projects.first['color'] = ' #3E63DD ';
+        chat.projects.addAll([
+          {'path': '/docs', 'label': '文档站', 'color': '#30a46c'},
+          {'path': '/mobile', 'label': '移动客户端', 'color': '#8e4ec6'},
+          {'path': '/tools', 'label': '开发工具', 'color': 'primary'},
+          {
+            'path': '/design',
+            'label': '设计系统',
+            'icon': {'color': '#d6409f'},
+          },
+          {'path': '/data', 'label': '数据分析', 'color': '#d6a312'},
+        ]);
+        chat.sessions.addAll([
+          {'id': 'doc', 'directory': '/docs', 'title': '整理接入指南'},
+          {'id': 'app', 'directory': '/mobile', 'title': '优化返回手势'},
+          {'id': 'cli', 'directory': '/tools', 'title': '离线构建'},
+          {'id': 'design', 'directory': '/design', 'title': '调整字号'},
+          {'id': 'data', 'directory': '/data', 'title': '周报图表'},
+          {'id': 'tmp', 'directory': '/scratch', 'title': '临时会话'},
+        ]);
+        await tester.pumpWidget(previewApp(home, brightness: brightness));
+        await tester.pumpAndSettle();
+        await tester.tap(_button('list-unordered'));
+        await tester.pumpAndSettle();
+        const blue = Color(0xff3e63dd);
+        expect(_folderInk(tester, chat.directory), blue);
+        expect(_folderInk(tester, '/docs'), const Color(0xff30a46c));
+        expect(_folderInk(tester, '/tools'), theme.primary);
+        expect(_folderInk(tester, '/design'), const Color(0xffd6409f));
+        final fallback = _folderInk(tester, '/scratch');
+        for (final path in chat.projects.map((p) => p['path'] as String)) {
+          final ink = _folderInk(tester, path).computeLuminance() + .05;
+          final bg = theme.bg.computeLuminance() + .05;
+          expect(dark ? ink / bg : bg / ink, greaterThanOrEqualTo(3));
+        }
+        await tester.tap(find.byKey(const ValueKey('folder:/docs')));
+        await tester.pump();
+        await tester.pump(const Duration(milliseconds: 125));
+        expect(_folderInk(tester, '/docs'), const Color(0xff30a46c));
+        await tester.pumpAndSettle();
+        expect(_folderInk(tester, '/docs'), const Color(0xff30a46c));
+        await capture(tester, 'folders-${brightness.name}', scale: 2);
+        final search = find.descendant(
+          of: find.byType(SessionsPage),
+          matching: find.byType(TextField),
+        );
+        await tester.enterText(search, '临时会话');
+        await tester.pumpAndSettle();
+        expect(_folderInk(tester, '/scratch'), fallback);
+        await tester.enterText(search, '启动动画');
+        await tester.pumpAndSettle();
+        expect(_folderInk(tester, chat.directory), blue);
+      },
+    );
+  }
+
+  testWidgets('unconfigured folders keep their own color after reordering', (
+    tester,
+  ) async {
+    sizeScreen(tester);
+    chat.projects = [
+      {'path': '/demo/1', 'label': 'App 1'},
+      {'path': '/demo/2', 'label': 'App 2', 'color': '#broken'},
+      {'path': '/demo/3', 'label': 'App 3', 'color': null},
+    ];
+    await tester.pumpWidget(previewApp(home));
+    await tester.pumpAndSettle();
+    await tester.tap(_button('list-unordered'));
+    await tester.pumpAndSettle();
+    final colors = {
+      for (var i = 1; i <= 3; i++) '/demo/$i': _folderInk(tester, '/demo/$i'),
+    };
+    expect(colors.values.toSet(), hasLength(3));
+    await backDrag(tester);
+    await backFinish(tester, commit: true);
+    chat.projects = chat.projects.reversed.toList();
+    await tester.tap(_button('list-unordered'));
+    await tester.pumpAndSettle();
+    for (final entry in colors.entries) {
+      expect(_folderInk(tester, entry.key), entry.value);
+    }
+  });
+
   testWidgets('workspace always retreats right from either Android edge', (
     tester,
   ) async {
@@ -346,6 +462,91 @@ void main() {
     await backFinish(tester, commit: true);
     expect(panel, findsNothing);
     expect(find.byType(MobileHome), findsOneWidget);
+  });
+
+  testWidgets('task capsule is opt-in and tests only the local phone', (
+    tester,
+  ) async {
+    sizeScreen(tester, const Size(360, 784));
+    final messenger = tester.binding.defaultBinaryMessenger;
+    const channel = TaskCapsule.channel;
+    final calls = <String>[];
+    var granted = false;
+    var enabled = false;
+    var promoted = false;
+    var preview = false;
+    messenger.setMockMethodCallHandler(channel, (call) async {
+      calls.add(call.method);
+      expect(call.arguments, {'zh': true});
+      switch (call.method) {
+        case 'enable':
+          enabled = granted;
+        case 'disable':
+          enabled = false;
+          preview = false;
+        case 'settings':
+          return true;
+        case 'preview':
+          return preview = true;
+      }
+      return {
+        'allowed': granted,
+        'enabled': enabled,
+        'testing': preview,
+        'promotion': promoted,
+        'promoted': preview && promoted,
+      };
+    });
+    addTearDown(() => messenger.setMockMethodCallHandler(channel, null));
+    await tester.pumpWidget(previewApp(home));
+    await tester.pumpAndSettle();
+    await tester.tap(_button('list-unordered'));
+    await tester.pumpAndSettle();
+    await tester.tap(_button('settings-3'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('通知'));
+    await tester.pumpAndSettle();
+    final toggle = find.byKey(const ValueKey('task-capsule'));
+    expect(calls, ['status']);
+    expect(find.text('测试 8 秒'), findsNothing);
+    expect(tester.widget<SwitchListTile>(toggle).value, isFalse);
+    await tester.tap(toggle);
+    await tester.pumpAndSettle();
+    expect(find.textContaining('请先允许'), findsOneWidget);
+    expect(find.text('测试 8 秒'), findsNothing);
+    await tester.tap(find.text('系统设置'));
+    await tester.pumpAndSettle();
+    expect(calls.last, 'settings');
+    granted = true;
+    await tester.tap(toggle);
+    await tester.pumpAndSettle();
+    expect(find.textContaining('普通通知'), findsOneWidget);
+    expect(tester.widget<SwitchListTile>(toggle).value, isTrue);
+    for (final supported in [false, true]) {
+      promoted = supported;
+      await tester.tap(find.text('测试 8 秒'));
+      await tester.pump();
+      await tester.pump(const Duration(milliseconds: 900));
+      await tester.pumpAndSettle();
+      expect(find.textContaining(supported ? '已将测试通知' : '暂未'), findsOneWidget);
+    }
+    expect(
+      tester
+          .widget<SwitchListTile>(find.widgetWithText(SwitchListTile, '原生通知'))
+          .value,
+      isFalse,
+    );
+    // Capture the enabled controls without the simulated system test result.
+    tester.binding.handleAppLifecycleStateChanged(AppLifecycleState.inactive);
+    tester.binding.handleAppLifecycleStateChanged(AppLifecycleState.resumed);
+    await tester.pumpAndSettle();
+    expect(find.textContaining('已将测试通知'), findsNothing);
+    await capture(tester, 'capsule', scale: 2);
+    await tester.tap(toggle);
+    await tester.pumpAndSettle();
+    expect(calls.last, 'disable');
+    expect(find.text('测试 8 秒'), findsNothing);
+    expect(find.textContaining('已将测试通知'), findsNothing);
   });
 
   testWidgets(
