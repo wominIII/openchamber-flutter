@@ -6,11 +6,11 @@
 
 <p align="center"><strong>Run your agents on your computer. Continue a session, approve a request or review a diff from your phone.</strong></p>
 <p align="center">
-  <a href="https://github.com/wominIII/openchamber-flutter/releases/download/v2.12.0-flutter.19/OpenChamber-2.12.0-flutter-arm64-v8a.apk"><strong>Download APK</strong></a>　·　<a href="https://github.com/wominIII/openchamber-flutter/releases/tag/v2.12.0-flutter.19">Release notes &amp; checksum</a>　·　<a href="CONTRIBUTING.md">Developer guide</a>　·　<a href="SECURITY.md">Security</a>
+  <a href="https://github.com/wominIII/openchamber-flutter/releases/download/v2.12.0-flutter.20/OpenChamber-2.12.0-flutter-arm64-v8a.apk"><strong>Download APK</strong></a>　·　<a href="https://github.com/wominIII/openchamber-flutter/releases/tag/v2.12.0-flutter.20">Release notes &amp; checksum</a>　·　<a href="CONTRIBUTING.md">Developer guide</a>　·　<a href="SECURITY.md">Security</a>
 </p>
 <p align="center">
   <a href="https://github.com/wominIII/openchamber-flutter/actions/workflows/android.yml"><img alt="Android CI" src="https://github.com/wominIII/openchamber-flutter/actions/workflows/android.yml/badge.svg?branch=main"></a>
-  <a href="https://github.com/wominIII/openchamber-flutter/releases/tag/v2.12.0-flutter.19"><img alt="Android 7.0+ · arm64-v8a" src="https://img.shields.io/badge/Android_7.0%2B-arm64--v8a-57895a?labelColor=282423"></a>
+  <a href="https://github.com/wominIII/openchamber-flutter/releases/tag/v2.12.0-flutter.20"><img alt="Android 7.0+ · arm64-v8a" src="https://img.shields.io/badge/Android_7.0%2B-arm64--v8a-57895a?labelColor=282423"></a>
   <a href="pubspec.yaml"><img alt="Flutter 3.41.6" src="https://img.shields.io/badge/Flutter-3.41.6-3276a6?labelColor=282423"></a>
   <a href="LICENSE"><img alt="MIT License" src="https://img.shields.io/badge/License-MIT-c4723f?labelColor=282423"></a>
 </p>
@@ -22,11 +22,11 @@
 ## Pair your first device
 
 1. On your computer, open **Settings → Machines → Connect device** and choose the phone QR code. Use the home network option for a trusted LAN or enable Private Relay to connect from another network.
-2. Install the [ARM64 developer preview](https://github.com/wominIII/openchamber-flutter/releases/tag/v2.12.0-flutter.19) and scan the new QR code. You can also enter an address your phone can reach. On Android, `localhost` refers to the phone itself.
+2. Install the [ARM64 developer preview](https://github.com/wominIII/openchamber-flutter/releases/tag/v2.12.0-flutter.20) and scan the new QR code. You can also enter an address your phone can reach. On Android, `localhost` refers to the phone itself.
 3. Pick an existing session. The next time you open the app it will try to reconnect to the last machine and restore your session.
 
 > [!NOTE]
-> Build `2.12.0+19` requires Android 7.0 or later on `arm64-v8a`. Its package ID, `dev.openchamber.openchamber_flutter`, allows installation alongside the official app. This release-mode preview uses the same local Android debug certificate as build 17, so you can upgrade in place. Check the [SHA-256 digest](https://github.com/wominIII/openchamber-flutter/releases/download/v2.12.0-flutter.19/SHA256SUMS.txt) before installing.
+> Build `2.12.0+20` requires Android 7.0 or later on `arm64-v8a`. Its package ID, `dev.openchamber.openchamber_flutter`, allows installation alongside the official app. This release-mode preview uses the same local Android debug certificate as builds 17 and 19, so you can upgrade in place. Check the [SHA-256 digest](https://github.com/wominIII/openchamber-flutter/releases/download/v2.12.0-flutter.20/SHA256SUMS.txt) before installing.
 
 ## Work on the go
 
@@ -39,7 +39,18 @@
 | Navigation | Preview a page before committing a back gesture on supported Android devices. Dock panels on wider displays. Use English or Chinese, light or dark mode and reduced motion. |
 
 <details>
-<summary><strong>Build 19</strong> · Project colors and Live Updates settings</summary>
+<summary><strong>Build 20</strong> · Keep your place while a reply streams</summary>
+
+Scroll up to read earlier text. New paragraphs no longer shift the line you're reading or interrupt a drag or fling. Scroll back to the bottom or tap the down arrow at the lower left to follow the reply again.
+
+<p align="center"><img src="docs/media/scroll.webp" width="730" alt="Build 19 on the left shifts the text during a reply. Build 20 on the right keeps the heading in place until you scroll."></p>
+
+Both Flutter builds use the same simulated stream and gestures. Watch the bold heading in build 19 on the left and build 20 on the right.
+
+</details>
+
+<details>
+<summary><strong>Settings</strong> · Project colors and Live Updates</summary>
 
 <p align="center">
   <img src="docs/media/folders.png" width="64%" alt="Project folders in light and dark themes">

@@ -107,6 +107,7 @@ class _Chat extends ChatState {
   }
 
   final sent = <String>[];
+  Completer<void>? holdSend;
   List<_Row> attachments = [];
   bool fail = false;
   String? permission;
@@ -118,6 +119,7 @@ class _Chat extends ChatState {
   Future<void> send(String text, {List<_Row> files = const []}) async {
     attachments = files;
     if (!fail) sent.add(text);
+    if (holdSend != null) await holdSend!.future;
     error = fail ? 'Unavailable' : null;
     update();
   }
@@ -187,8 +189,192 @@ Future<void> _write(WidgetTester tester, String text) async {
   await tester.pumpAndSettle();
 }
 
+_Row _answer(int lines, {String id = 'answer'}) => {
+  'info': {'id': id, 'role': 'assistant'},
+  'parts': [
+    {
+      'type': 'text',
+      'text': List.generate(lines, (i) => '$id $i').join('\n\n'),
+    },
+  ],
+};
+
+Future<_Chat> _streamingChat(WidgetTester tester) async {
+  final chat = _Chat()
+    ..sessionId = 'one'
+    ..messages = [_answer(32)];
+  await _mount(tester, chat);
+  chat
+    ..busy = true
+    ..update();
+  await tester.pump();
+  await tester.pump(const Duration(milliseconds: 450));
+  return chat;
+}
+
 void main() {
   setUpAll(loadPreviewAssets);
+  testWidgets('reading a streaming reply stays still on every painted frame', (
+    tester,
+  ) async {
+    final chat = await _streamingChat(tester);
+    final list = tester.widget<CustomScrollView>(_key('one')).controller!;
+    list.jumpTo(160);
+    await tester.pump();
+    final paragraph = find.text('answer 20', findRichText: true).first;
+    final y = tester.getTopLeft(paragraph).dy;
+    expect(y, inExclusiveRange(0, 580));
+    const frame = Duration(milliseconds: 16);
+    for (final lines in [33, 34, 34, 37, 36, 38]) {
+      chat
+        ..messages = [_answer(lines)]
+        ..update();
+      await tester.pump(frame);
+      expect(
+        tester.getTopLeft(paragraph).dy,
+        closeTo(y, .1),
+        reason: '$lines lines',
+      );
+    }
+    chat
+      ..busy = false
+      ..update();
+    for (var i = 0; i < 23; i++) {
+      await tester.pump(frame);
+      expect(
+        tester.getTopLeft(paragraph).dy,
+        closeTo(y, .1),
+        reason: 'end frame $i',
+      );
+    }
+  });
+
+  testWidgets(
+    'a growing answer moves exactly with the finger, even near the bottom',
+    (tester) async {
+      final chat = await _streamingChat(tester);
+      final paragraph = find.text('answer 23', findRichText: true).first;
+      final finger = await tester.startGesture(const Offset(180, 215));
+      await finger.moveBy(const Offset(0, 32));
+      await tester.pump(const Duration(milliseconds: 16));
+      await finger.moveBy(const Offset(0, 6));
+      await tester.pump(const Duration(milliseconds: 16));
+      var y = tester.getTopLeft(paragraph).dy;
+      for (var i = 0; i < 12; i++) {
+        final distance = i < 8 ? 11.0 : -7.0;
+        await finger.moveBy(Offset(0, distance));
+        chat
+          ..messages = [_answer(33 + i)]
+          ..update();
+        await tester.pump(const Duration(milliseconds: 16));
+        y += distance;
+        expect(
+          tester.getTopLeft(paragraph).dy,
+          closeTo(y, .1),
+          reason: 'drag frame $i',
+        );
+      }
+      await finger.up();
+    },
+  );
+
+  testWidgets('new paragraphs do not reverse or cancel a fling', (
+    tester,
+  ) async {
+    final chat = await _streamingChat(tester);
+    final paragraph = find.text('answer 18', findRichText: true).first;
+    final list = tester.widget<CustomScrollView>(_key('one')).controller!;
+    await tester.fling(_key('one'), const Offset(0, 95), 880);
+    await tester.pump();
+    var y = tester.getTopLeft(paragraph).dy;
+    for (var i = 0; i < 9; i++) {
+      chat
+        ..messages = [_answer(33 + i)]
+        ..update();
+      await tester.pump(const Duration(milliseconds: 16));
+      final next = tester.getTopLeft(paragraph).dy;
+      expect(next - y, inExclusiveRange(0, 16), reason: 'fling frame $i');
+      expect(list.position.isScrollingNotifier.value, isTrue);
+      y = next;
+    }
+  });
+
+  testWidgets(
+    'a new reply below the viewport does not displace older messages',
+    (tester) async {
+      final chat = await _streamingChat(tester);
+      final list = tester.widget<CustomScrollView>(_key('one')).controller!;
+      list.jumpTo(210);
+      await tester.pump();
+      final paragraph = find.text('answer 20', findRichText: true).first;
+      final y = tester.getTopLeft(paragraph).dy;
+      final previous = chat.messages.single;
+      for (final lines in [2, 3, 4, 40, 41, 42]) {
+        chat
+          ..messages = [previous, _answer(lines, id: 'next')]
+          ..update();
+        await tester.pump(const Duration(milliseconds: 16));
+        expect(
+          tester.getTopLeft(paragraph).dy,
+          closeTo(y, .1),
+          reason: '$lines lines in next answer',
+        );
+      }
+    },
+  );
+
+  testWidgets('return to bottom restores live following during a stream', (
+    tester,
+  ) async {
+    final chat = await _streamingChat(tester);
+    final list = tester.widget<CustomScrollView>(_key('one')).controller!;
+    list.jumpTo(20);
+    await tester.pump();
+    chat
+      ..messages = [_answer(36)]
+      ..update();
+    await tester.pump();
+    await tester.pump();
+    await tester.pump(const Duration(milliseconds: 150));
+    expect(list.offset, greaterThan(56));
+    final button = find
+        .bySemanticsLabel(RegExp('Scroll to bottom'))
+        .hitTestable();
+    expect(button, findsOneWidget);
+    await tester.tap(button);
+    await tester.pump();
+    for (var i = 0; i < 6; i++) {
+      final distance = list.offset;
+      chat
+        ..messages = [_answer(37 + i)]
+        ..update();
+      await tester.pump(const Duration(milliseconds: 56));
+      expect(list.offset, lessThanOrEqualTo(distance));
+    }
+    expect(list.offset, 0);
+  });
+
+  testWidgets(
+    'a delayed send acknowledgement does not pull the reader back down',
+    (tester) async {
+      final chat = _Chat()
+        ..sessionId = 'one'
+        ..messages = [_answer(32)]
+        ..holdSend = Completer<void>();
+      await _mount(tester, chat);
+      await _write(tester, 'Continue');
+      await tester.tap(_key('chat-submit'));
+      await tester.pumpAndSettle();
+      expect(chat.sent, ['Continue']);
+      final list = tester.widget<CustomScrollView>(_key('one')).controller!;
+      list.jumpTo(170);
+      await tester.pump();
+      chat.holdSend!.complete();
+      await tester.pumpAndSettle();
+      expect(list.offset, 170);
+    },
+  );
+
   testWidgets('history stays lazy and untouched Markdown survives streaming', (
     tester,
   ) async {

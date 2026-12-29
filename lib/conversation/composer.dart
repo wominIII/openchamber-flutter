@@ -416,6 +416,7 @@ class _ComposerState extends State<_Composer> {
     bool success = false;
     setState(() => _submitting = true);
     _collapse();
+    // A delayed acknowledgement must not override a scroll made after Send.
     if (!queue) widget.onSend();
     if (originalId == null) state.addListener(observeCreation);
     try {
@@ -446,9 +447,6 @@ class _ComposerState extends State<_Composer> {
         source.goalArmed = false;
         if (originalId == null) source.permissionMode = null;
         if (draft == source && _text.text == text) _text.clear();
-        if (!queue && (originalId ?? createdId) == chat.sessionId) {
-          widget.onSend();
-        }
       }
     } catch (error) {
       if (mounted && (originalId ?? createdId) == chat.sessionId) {

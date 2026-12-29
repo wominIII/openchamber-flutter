@@ -26,6 +26,80 @@ class _HistoryLayout extends RenderProxySliver {
   }
 }
 
+class _HistoryList extends SliverList {
+  _HistoryList({
+    required this.readingOffset,
+    required super.itemCount,
+    required super.findChildIndexCallback,
+    required super.itemBuilder,
+  }) : super.builder();
+
+  final double Function() readingOffset;
+
+  @override
+  RenderSliverList createRenderObject(BuildContext context) => _ReadingList(
+    childManager: context as SliverMultiBoxAdaptorElement,
+    readingOffset: readingOffset,
+  );
+}
+
+// In a reversed list, each row's top is its far edge measured from the bottom.
+// Remember where it would be at scroll offset zero, so a drag or fling is
+// never part of the correction.
+class _ReadingList extends RenderSliverList {
+  _ReadingList({required super.childManager, required this.readingOffset});
+
+  final double Function() readingOffset;
+  RenderBox? _anchor;
+  double _top = 0;
+
+  // Measure only the mounted rows through the reading position. Letting the
+  // list recycle first can evict that position on a large streaming update.
+  double _correctionFor(RenderBox anchor) {
+    if (anchor.parent != this || firstChild == null) return 0;
+    final start = childScrollOffset(firstChild!);
+    if (start == null) return 0;
+    final boxConstraints = constraints.asBoxConstraints();
+    var top = constraints.viewportMainAxisExtent - start;
+    for (var row = firstChild; row != null; row = childAfter(row)) {
+      row.layout(boxConstraints, parentUsesSize: true);
+      top -= paintExtentOf(row);
+      if (row == anchor) return _top - top;
+    }
+    return 0;
+  }
+
+  @override
+  void performLayout() {
+    final previous = _anchor;
+    _anchor = null;
+    // The viewport applies this before painting, without interrupting the
+    // current scroll activity. Do not move off the bottom while following.
+    final offset = readingOffset();
+    if (previous != null && offset > precisionErrorTolerance) {
+      final delta = _correctionFor(previous);
+      if (delta.abs() > precisionErrorTolerance) {
+        geometry = SliverGeometry(
+          scrollOffsetCorrection: math.max(-offset, delta),
+        );
+        return;
+      }
+    }
+
+    super.performLayout();
+    if (geometry!.scrollOffsetCorrection != null) return;
+    for (var row = firstChild; row != null; row = childAfter(row)) {
+      if (indexOf(row) == 0) continue; // Animated working indicator.
+      final edge = childScrollOffset(row)! + paintExtentOf(row);
+      if (edge > constraints.scrollOffset) {
+        _anchor = row;
+        _top = constraints.viewportMainAxisExtent - edge;
+        break;
+      }
+    }
+  }
+}
+
 class _Transcript extends StatefulWidget {
   const _Transcript({
     super.key,
@@ -45,10 +119,10 @@ class _Transcript extends StatefulWidget {
 
 class _TranscriptState extends State<_Transcript> {
   final _scroll = ScrollController(keepScrollOffset: false);
-  final _keys = <String, GlobalKey>{};
+  Map<String, int> _indices = const {};
   final _atEnd = ValueNotifier(true);
   bool _older = false;
-  bool _restoring = false;
+  bool _returning = false;
   String? _arriving;
   ChatState get chat => widget.chat;
 
@@ -75,60 +149,22 @@ class _TranscriptState extends State<_Transcript> {
       final last = chat.messages.last;
       final id = _messageId(last);
       final role = jsonMap(last['info'])['role'];
-      if (_atEnd.value &&
+      if (_readingOffset() <= precisionErrorTolerance &&
           (role == 'user' || role == 'assistant' && chat.busy) &&
-          !_keys.containsKey(id) &&
-          (_keys.isNotEmpty || chat.busy)) {
+          !_indices.containsKey(id) &&
+          (_indices.isNotEmpty || chat.busy)) {
         _arriving = id;
       }
     }
     if (oldWidget.sessionId != widget.sessionId) {
-      _keys.clear();
       _older = false;
       if (_scroll.hasClients) _scroll.jumpTo(0);
       _atEnd.value = true;
-    } else if (!_atEnd.value && !_restoring && !_older) {
-      _keepReadingPosition();
     }
   }
 
-  // A reversed list follows the newest token without a frame callback. When
-  // reading history, keep the visible row at the same screen coordinate.
-  void _keepReadingPosition() {
-    if (!_scroll.hasClients || _scroll.position.isScrollingNotifier.value) {
-      return;
-    }
-    final list = context.findRenderObject();
-    if (list is! RenderBox || !list.hasSize) return;
-    for (final key in _keys.values) {
-      final box = key.currentContext?.findRenderObject();
-      if (box is! RenderBox || !box.attached || !box.hasSize) continue;
-      final y = box.localToGlobal(Offset.zero, ancestor: list).dy;
-      if (y + box.size.height < 0 || y > list.size.height) continue;
-      _restoring = true;
-      final offset = _scroll.offset;
-      final sid = widget.sessionId;
-      WidgetsBinding.instance.addPostFrameCallback((_) {
-        _restoring = false;
-        if (!mounted ||
-            widget.sessionId != sid ||
-            !_scroll.hasClients ||
-            !box.attached ||
-            !list.attached ||
-            _scroll.offset != offset ||
-            _scroll.position.isScrollingNotifier.value) {
-          return;
-        }
-        final change = y - box.localToGlobal(Offset.zero, ancestor: list).dy;
-        if (change.isFinite && change.abs() > .5) {
-          _scroll.jumpTo(
-            (offset + change).clamp(0.0, _scroll.position.maxScrollExtent),
-          );
-        }
-      });
-      break;
-    }
-  }
+  double _readingOffset() =>
+      _returning || !_scroll.hasClients ? 0 : _scroll.offset;
 
   @override
   void dispose() {
@@ -137,12 +173,17 @@ class _TranscriptState extends State<_Transcript> {
     super.dispose();
   }
 
-  void toEnd() {
-    if (!_scroll.hasClients) return;
+  Future<void> toEnd() async {
+    if (!_scroll.hasClients || _returning) return;
     if (MediaQuery.disableAnimationsOf(context)) {
       _scroll.jumpTo(0);
     } else {
-      _scroll.animateTo(0, duration: _morph, curve: _ease);
+      _returning = true;
+      try {
+        await _scroll.animateTo(0, duration: _morph, curve: _ease);
+      } finally {
+        _returning = false;
+      }
     }
   }
 
@@ -161,78 +202,83 @@ class _TranscriptState extends State<_Transcript> {
   Widget build(BuildContext context) {
     final c = oc(context);
     final messages = chat.messages;
+    _indices = {
+      for (var i = 0; i < messages.length; i++)
+        _messageId(messages[i]): messages.length - i,
+    };
     if (messages.isEmpty && chat.loading) return const _Skeleton();
     if (messages.isEmpty && !chat.busy) return const SizedBox.expand();
-    final indexByKey = <Key, int>{};
-    final ids = <String>[];
-    for (var i = 0; i < messages.length; i++) {
-      final id = _messageId(messages[i]);
-      ids.add(id);
-      indexByKey[_keys.putIfAbsent(id, () => GlobalKey())] =
-          messages.length - i;
-    }
-    _keys.removeWhere((_, key) => !indexByKey.containsKey(key));
     return Stack(
       fit: StackFit.expand,
       children: [
-        CustomScrollView(
-          key: ValueKey(widget.sessionId),
-          reverse: true,
-          controller: _scroll,
-          keyboardDismissBehavior: ScrollViewKeyboardDismissBehavior.onDrag,
-          slivers: [
-            _TopAlignedHistory(
-              child: SliverPadding(
-                padding: EdgeInsets.fromLTRB(widget.gap, 16, widget.gap, 10),
-                sliver: SliverList.builder(
-                  itemCount: messages.length + 2,
-                  findChildIndexCallback: (key) => indexByKey[key],
-                  itemBuilder: (context, index) {
-                    if (index == 0) {
-                      return MotionFold(chat.busy, const _Working());
-                    }
-                    if (index > messages.length) {
-                      return chat.hasOlderMessages
-                          ? Center(
-                              child: TextButton(
-                                onPressed: _older ? null : _loadOlder,
-                                child: Text(
-                                  _older
-                                      ? tr(context, '正在加载…', 'Loading…')
-                                      : tr(
-                                          context,
-                                          '加载更早的消息',
-                                          'Load older messages',
-                                        ),
+        // Layout corrections change metrics without sending scroll events.
+        NotificationListener<ScrollMetricsNotification>(
+          onNotification: (notification) {
+            if (notification.depth == 0) _onScroll();
+            return false;
+          },
+          child: CustomScrollView(
+            key: ValueKey(widget.sessionId),
+            reverse: true,
+            controller: _scroll,
+            keyboardDismissBehavior: ScrollViewKeyboardDismissBehavior.onDrag,
+            slivers: [
+              _TopAlignedHistory(
+                child: SliverPadding(
+                  padding: EdgeInsets.fromLTRB(widget.gap, 16, widget.gap, 10),
+                  sliver: _HistoryList(
+                    readingOffset: _readingOffset,
+                    itemCount: messages.length + 2,
+                    findChildIndexCallback: (key) =>
+                        key is ValueKey<String> ? _indices[key.value] : null,
+                    itemBuilder: (context, index) {
+                      if (index == 0) {
+                        return MotionFold(chat.busy, const _Working());
+                      }
+                      if (index > messages.length) {
+                        return chat.hasOlderMessages
+                            ? Center(
+                                child: TextButton(
+                                  onPressed: _older ? null : _loadOlder,
+                                  child: Text(
+                                    _older
+                                        ? tr(context, '正在加载…', 'Loading…')
+                                        : tr(
+                                            context,
+                                            '加载更早的消息',
+                                            'Load older messages',
+                                          ),
+                                  ),
                                 ),
-                              ),
-                            )
-                          : const SizedBox.shrink();
-                    }
-                    final i = messages.length - index;
-                    final next = i + 1 < messages.length
-                        ? jsonMap(messages[i + 1]['info'])
-                        : null;
-                    return _MessageCell(
-                      key: _keys[ids[i]],
-                      animate:
-                          _arriving == ids[i] &&
-                          !MediaQuery.disableAnimationsOf(context),
-                      models: chat.models,
-                      child: _Message(
-                        message: messages[i],
-                        chat: chat,
-                        nextId: str(next?['id']),
-                        terminal: next?['role'] != 'assistant',
-                        streaming: index == 1 && chat.busy,
-                        onReply: widget.onReply,
-                      ),
-                    );
-                  },
+                              )
+                            : const SizedBox.shrink();
+                      }
+                      final i = messages.length - index;
+                      final id = _messageId(messages[i]);
+                      final next = i + 1 < messages.length
+                          ? jsonMap(messages[i + 1]['info'])
+                          : null;
+                      return _MessageCell(
+                        key: ValueKey(id),
+                        animate:
+                            _arriving == id &&
+                            !MediaQuery.disableAnimationsOf(context),
+                        models: chat.models,
+                        child: _Message(
+                          message: messages[i],
+                          chat: chat,
+                          nextId: str(next?['id']),
+                          terminal: next?['role'] != 'assistant',
+                          streaming: index == 1 && chat.busy,
+                          onReply: widget.onReply,
+                        ),
+                      );
+                    },
+                  ),
                 ),
               ),
-            ),
-          ],
+            ],
+          ),
         ),
         Positioned(
           left: widget.gap,
